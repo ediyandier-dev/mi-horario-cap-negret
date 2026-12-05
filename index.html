@@ -189,9 +189,7 @@ async function loadFile(){
     const r=await fetch(SRV.u+'/rest/v1/rpc/horarios_publicados',{method:'POST',cache:'no-store',headers:Object.assign({'Content-Type':'application/json',apikey:SRV.k},/^eyJ/.test(SRV.k)?{Authorization:'Bearer '+SRV.k}:{}),body:'{}'});
     if(r.ok){const d=await r.json();if(d&&d.e&&d.e.length){FILE=d;return}}
   }catch(_){}
-  const r=await fetch('horarios.json?'+Date.now(),{cache:'no-store'});
-  if(!r.ok)throw new Error('sin archivo');
-  FILE=await r.json();
+  throw new Error('sin horarios');
 }
 
 async function unlock(code){
@@ -342,7 +340,7 @@ document.addEventListener('visibilitychange',async()=>{
     if(me){const wk=ME.w[wi]&&ME.w[wi].m;ME=me;const i=ME.w.findIndex(w=>w.m===wk);wi=i>=0?i:0;await checkAll()}}catch(_){}});
 
 (async()=>{
-  try{await loadFile()}catch(_){const e=$('loadErr');e.hidden=false;e.textContent='Todavía no hay horarios publicados. Inténtalo más tarde.';return}
+  try{await loadFile()}catch(_){const e=$('loadErr');e.hidden=false;e.textContent='Ahora mismo no se pueden cargar los horarios. Revisa tu conexión o inténtalo más tarde.';return}
   const saved=store.get('mh-code');
   if(saved){try{ME=await unlock(saved)}catch(_){}}
   if(ME){startWeek();render();show('app');checkAll()}
