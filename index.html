@@ -169,7 +169,13 @@ const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},s
 
 let FILE=null,ME=null,wi=0;
 
+// Servidor donde el panel publica los horarios (clave publishable: pensada para ir en webs)
+const SRV={u:'https://irevyjzwijrvpwecdtsn.supabase.co',k:'sb_publishable_vRDS7VFn_SgGcrERgLNYvQ_nz9pbkPD'};
 async function loadFile(){
+  try{
+    const r=await fetch(SRV.u+'/rest/v1/rpc/horarios_publicados',{method:'POST',cache:'no-store',headers:Object.assign({'Content-Type':'application/json',apikey:SRV.k},/^eyJ/.test(SRV.k)?{Authorization:'Bearer '+SRV.k}:{}),body:'{}'});
+    if(r.ok){const d=await r.json();if(d&&d.e&&d.e.length){FILE=d;return}}
+  }catch(_){}
   const r=await fetch('horarios.json?'+Date.now(),{cache:'no-store'});
   if(!r.ok)throw new Error('sin archivo');
   FILE=await r.json();

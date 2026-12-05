@@ -12,6 +12,10 @@ App para los trabajadores de Cap Negret Lavanderías. Cada persona entra con su 
 
 ## Actualizar los horarios
 
+Desde el panel: **Publicar horarios**. Mi horario los lee del servidor (Supabase) al abrirse. `horarios.json` solo se usa como respaldo si el servidor no responde.
+
+### Respaldo manual (opcional)
+
 1. En la app de administración (Horarios Cap Negret) → Plantilla → **Generar horarios.json**.
 2. En este repositorio: **Add file → Upload files**, sube el `horarios.json` nuevo (sustituye al anterior) y pulsa **Commit changes**.
 3. En 1-2 minutos los trabajadores ven el horario nuevo.
