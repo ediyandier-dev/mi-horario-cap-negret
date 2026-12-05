@@ -7,6 +7,8 @@ App para los trabajadores de Cap Negret Lavanderías. Cada persona entra con su 
 - `horarios.json` guarda el horario de cada persona **cifrado** con su código (AES-GCM con clave derivada por PBKDF2). Sin el código no se puede leer ni saber de quién es cada horario.
 - La app pide el código una vez y lo recuerda en ese móvil. "No soy yo · Salir" lo borra.
 - Se ven 8 semanas desde la fecha en que se generó el archivo.
+- **Vacaciones:** días del año, disfrutados, programados y sin asignar, con sus periodos.
+- **Solicitar:** día libre, cambio de horario (con motivo obligatorio) o vacaciones. Se envían al panel del administrador y el trabajador ve si están pendientes, aprobadas o rechazadas, con la respuesta.
 
 ## Actualizar los horarios
 
