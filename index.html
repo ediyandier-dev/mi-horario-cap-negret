@@ -105,13 +105,21 @@ main{max-width:560px;margin:0 auto;padding:20px max(5vw,16px) 40px}
 .st-aprobada .pill{background:#1f8f4e;color:#fff}.st-rechazada .pill{background:var(--mut);color:#fff}.st-pendiente .pill{background:var(--warn);color:#fff}
 .sendb{background:var(--red);color:#fff;border-color:var(--red);font-weight:700;font-size:17px;min-height:52px;margin-top:6px}
 .ghost{background:transparent}
+.aviso{background:#fff7e6;border:2px solid var(--warn);border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#1b1416}
+.aviso p{margin:0 0 6px}.aviso b{display:block;margin-bottom:4px}
+.aviso .ok{color:#1f8f4e;font-weight:700}.aviso .ko{color:#6b5f61;font-weight:700}
+.aviso button{margin-top:6px;background:var(--red);color:#fff;border-color:var(--red);font-weight:700;min-height:40px}
+.nbadge{display:inline-block;min-width:20px;margin-left:5px;padding:0 6px;border-radius:99px;background:var(--warn);color:#fff;font-size:12px;line-height:20px}
+.days li.chg{outline:2px dashed var(--warn);outline-offset:-2px}
+.days .chgt{display:inline-block;background:var(--warn);color:#fff;border-radius:99px;padding:1px 8px;font-size:12px;margin-left:4px;vertical-align:2px}
 .hoy{display:inline-block;background:var(--red);color:#fff;border-radius:99px;padding:1px 8px;font-size:12px;margin-left:4px;vertical-align:2px}
 </style>
 <section id="app" hidden>
+  <div id="aviso" class="aviso" role="status" hidden></div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-t="sem" aria-selected="true">Mi semana</button>
     <button role="tab" data-t="vac" aria-selected="false">Vacaciones</button>
-    <button role="tab" data-t="sol" aria-selected="false">Solicitar</button>
+    <button role="tab" data-t="sol" aria-selected="false">Solicitar<span id="solN" class="nbadge" hidden></span></button>
   </nav>
   <div id="p-sem">
   <div class="wk">
@@ -200,10 +208,10 @@ function render(){
   $('prev').disabled=wi===0;$('next').disabled=wi===ME.w.length-1;
   let tot=0;
   $('days').innerHTML=w.d.map((x,i)=>{
-    const D=addD(M,i),isT=key(D)===today;
-    const dl=`<span class="d">${DAYS[i]}<b>${D.getDate()} ${MES[D.getMonth()]}${isT?'<span class="hoy">hoy</span>':''}</b></span>`;
-    if(x.a){tot+=x.h||0;return`<li class="${isT?'today':''}">${dl}<span class="t">${esc(x.a)} – ${esc(x.b)}${x.c?`<small class="cv">Cubres ${esc(x.c)} · ${esc(x.l)}</small>`:`<small>${esc(x.l)}</small>`}</span></li>`}
-    return`<li class="${isT?'today':''}">${dl}<span class="off${x.x==='Descanso doble'?' dd':''}">${esc(x.x)}</span></li>`;
+    const D=addD(M,i),isT=key(D)===today,ch=CHG.has(key(D));
+    const dl=`<span class="d">${DAYS[i]}<b>${D.getDate()} ${MES[D.getMonth()]}${isT?'<span class="hoy">hoy</span>':''}${ch?'<span class="chgt">cambia</span>':''}</b></span>`;
+    if(x.a){tot+=x.h||0;return`<li class="${isT?'today':''}${ch?' chg':''}">${dl}<span class="t">${esc(x.a)} – ${esc(x.b)}${x.c?`<small class="cv">Cubres ${esc(x.c)} · ${esc(x.l)}</small>`:`<small>${esc(x.l)}</small>`}</span></li>`}
+    return`<li class="${isT?'today':''}${ch?' chg':''}">${dl}<span class="off${x.x==='Descanso doble'?' dd':''}">${esc(x.x)}</span></li>`;
   }).join('');
   $('tot').textContent='Total de la semana: '+fh(tot);
   const g=new Date(FILE.gen);
@@ -224,12 +232,12 @@ $('lf').onsubmit=async ev=>{
   try{
     ME=await unlock(code);
     if(!ME){$('err').textContent='Ese código no es válido. Revísalo o pídeselo a tu encargado.';return}
-    store.set('mh-code',code);$('err').textContent='';startWeek();render();tab('sem');show('app');
+    store.set('mh-code',code);$('err').textContent='';startWeek();render();tab('sem');show('app');checkAll();
   }catch(_){$('err').textContent='No se pudo comprobar el código. Revisa la conexión.'}
   finally{$('go').disabled=false}
 };
 // ---- pestañas
-function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));['sem','vac','sol'].forEach(x=>$('p-'+x).hidden=x!==t);if(t==='vac')renderVac();if(t==='sol')renderSol()}
+function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));['sem','vac','sol'].forEach(x=>$('p-'+x).hidden=x!==t);if(t==='vac')renderVac();if(t==='sol'){renderSol();markSolSeen()}}
 document.querySelector('.tabs').onclick=ev=>{const b=ev.target.closest('button');if(b)tab(b.dataset.t)};
 // ---- vacaciones
 const fd=k=>{const d=pd(k);return d.getDate()+' '+MES[d.getMonth()]};
@@ -246,6 +254,7 @@ const TL={libre:'Día libre',cambio:'Cambio de horario',vac:'Vacaciones'};
 const ST={pendiente:'Pendiente',aprobada:'Aprobada',rechazada:'Rechazada'};
 const hex=u=>Array.from(new Uint8Array(u),b=>b.toString(16).padStart(2,'0')).join('');
 let TOKEN='';
+async function getToken(){if(!TOKEN)TOKEN=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hcn:'+store.get('mh-code'))));return TOKEN}
 async function rpc(fn,args){const sb=ME.sb;
   const r=await fetch(sb.u+'/rest/v1/rpc/'+fn,{method:'POST',headers:Object.assign({'Content-Type':'application/json',apikey:sb.k},/^eyJ/.test(sb.k)?{Authorization:'Bearer '+sb.k}:{}),body:JSON.stringify(args)});
   const t=await r.text();if(!r.ok){let m='Error';try{m=JSON.parse(t).message||m}catch(_){}throw new Error(m)}return t?JSON.parse(t):null}
@@ -260,7 +269,7 @@ async function loadMine(){const L=$('sHist');
 async function renderSol(){
   const on=!!(ME.sb&&ME.sb.u);$('sF').hidden=!on;$('sOff').hidden=on;if(!on){$('sHist').innerHTML='';return}
   sType();const tod=key(new Date());$('sA').min=tod;$('sB').min=tod;
-  if(!TOKEN)TOKEN=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hcn:'+store.get('mh-code'))));
+  await getToken();
   $('sHist').innerHTML='<li><span>Cargando…</span></li>';loadMine()}
 $('sT').onchange=sType;
 $('sF').onsubmit=async ev=>{ev.preventDefault();const E=$('sErr');E.textContent='';
@@ -275,14 +284,43 @@ $('sF').onsubmit=async ev=>{ev.preventDefault();const E=$('sErr');E.textContent=
 
 $('prev').onclick=()=>{if(wi>0){wi--;render()}};
 $('next').onclick=()=>{if(wi<ME.w.length-1){wi++;render()}};
-$('out').onclick=()=>{store.del('mh-code');TOKEN='';ME=null;$('code').value='';$('who').textContent='Cap Negret Lavanderías';show('login');$('code').focus()};
+$('out').onclick=()=>{store.del('mh-code');TOKEN='';CHG=new Set();AV={horario:false,sols:[]};$('aviso').hidden=true;$('solN').hidden=true;ME=null;$('code').value='';$('who').textContent='Cap Negret Lavanderías';show('login');$('code').focus()};
 document.addEventListener('keydown',ev=>{if(!$('app').hidden){if(ev.key==='ArrowLeft')$('prev').click();if(ev.key==='ArrowRight')$('next').click()}});
+
+// ---- avisos: horario cambiado y respuestas a solicitudes
+let CHG=new Set(),AV={horario:false,sols:[]};
+const jget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}};
+const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
+const daySig=x=>x.a?x.a+'-'+x.b+'|'+(x.c||''):'x:'+x.x;
+function curDays(){const m={};ME.w.forEach(w=>w.d.forEach((x,i)=>{m[key(addD(pd(w.m),i))]=daySig(x)}));return m}
+function checkHorario(){const k='mh-days-'+ME.n,old=jget(k),now=curDays();CHG=new Set();
+  if(!old){jset(k,now);AV.horario=false;return}
+  for(const d in now)if(d in old&&old[d]!==now[d])CHG.add(d);
+  AV.horario=CHG.size>0}
+async function checkSols(){AV.sols=[];if(!(ME.sb&&ME.sb.u))return;
+  try{await getToken();const rows=await rpc('mis_solicitudes',{p_token:TOKEN}),seen=new Set(jget('mh-solseen-'+ME.n)||[]);
+    AV.sols=rows.filter(x=>x.estado!=='pendiente'&&!seen.has(x.id+':'+x.estado))}catch(_){}}
+function markSolSeen(){if(!ME)return;const k='mh-solseen-'+ME.n,seen=new Set(jget(k)||[]);AV.sols.forEach(x=>seen.add(x.id+':'+x.estado));jset(k,[...seen]);AV.sols=[];drawAviso()}
+function drawAviso(){const a=$('aviso'),n=$('solN');n.hidden=!AV.sols.length;n.textContent=AV.sols.length;
+  if(!AV.horario&&!AV.sols.length){a.hidden=true;return}
+  let h='';
+  if(AV.horario){const ds=[...CHG].sort().map(fd);h+=`<p><b>Tu horario ha cambiado</b>Revisa ${ds.length===1?'el '+ds[0]:'estos días: '+ds.slice(0,5).join(', ')+(ds.length>5?'…':'')}. Están marcados con “cambia”.</p>`}
+  AV.sols.forEach(x=>{const f=x.hasta&&x.hasta!==x.desde?fd(x.desde)+' → '+fd(x.hasta):fd(x.desde);
+    h+=`<p><span class="${x.estado==='aprobada'?'ok':'ko'}">${x.estado==='aprobada'?'✅ Aprobada':'❌ Rechazada'}:</span> ${esc(TL[x.tipo])} · ${esc(f)}${x.respuesta?`<br>Respuesta: ${esc(x.respuesta)}`:''}</p>`});
+  a.innerHTML=h+'<button id="avOk">Entendido</button>';a.hidden=false;
+  $('avOk').onclick=()=>{if(AV.horario){jset('mh-days-'+ME.n,curDays());AV.horario=false;CHG=new Set();render()}markSolSeen()}}
+async function checkAll(){if(!ME)return;checkHorario();render();await checkSols();drawAviso()}
+let lastCheck=Date.now();
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible'||!ME||Date.now()-lastCheck<60000)return;lastCheck=Date.now();
+  try{await loadFile();const code=store.get('mh-code');const me=code?await unlock(code):null;
+    if(me){const wk=ME.w[wi]&&ME.w[wi].m;ME=me;const i=ME.w.findIndex(w=>w.m===wk);wi=i>=0?i:0;await checkAll()}}catch(_){}});
 
 (async()=>{
   try{await loadFile()}catch(_){const e=$('loadErr');e.hidden=false;e.textContent='Todavía no hay horarios publicados. Inténtalo más tarde.';return}
   const saved=store.get('mh-code');
   if(saved){try{ME=await unlock(saved)}catch(_){}}
-  if(ME){startWeek();render();show('app')}
+  if(ME){startWeek();render();show('app');checkAll()}
   else{if(saved)store.del('mh-code');show('login')}
 })();
 }
