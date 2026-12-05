@@ -241,7 +241,7 @@ const ST={pendiente:'Pendiente',aprobada:'Aprobada',rechazada:'Rechazada'};
 const hex=u=>Array.from(new Uint8Array(u),b=>b.toString(16).padStart(2,'0')).join('');
 let TOKEN='';
 async function rpc(fn,args){const sb=ME.sb;
-  const r=await fetch(sb.u+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:sb.k,Authorization:'Bearer '+sb.k},body:JSON.stringify(args)});
+  const r=await fetch(sb.u+'/rest/v1/rpc/'+fn,{method:'POST',headers:Object.assign({'Content-Type':'application/json',apikey:sb.k},/^eyJ/.test(sb.k)?{Authorization:'Bearer '+sb.k}:{}),body:JSON.stringify(args)});
   const t=await r.text();if(!r.ok){let m='Error';try{m=JSON.parse(t).message||m}catch(_){}throw new Error(m)}return t?JSON.parse(t):null}
 function sType(){const t=$('sT').value;$('sBl').hidden=t==='cambio';$('sWl').hidden=t!=='cambio';
   $('sMl').textContent=t==='cambio'?'Motivo justificado (obligatorio)':'Motivo (opcional)';
