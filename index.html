@@ -103,6 +103,10 @@ main{max-width:560px;margin:0 auto;padding:20px max(5vw,16px) 40px}
 [hidden]{display:none!important}
 .pill{font-weight:700;font-size:13px;border-radius:99px;padding:2px 10px;background:var(--bg)}
 .st-aprobada .pill{background:#1f8f4e;color:#fff}.st-rechazada .pill{background:var(--mut);color:#fff}.st-pendiente .pill{background:var(--warn);color:#fff}
+.adj{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.adjbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px dashed var(--red);border-radius:10px;color:var(--red);font-weight:600;cursor:pointer;background:var(--bg)}
+.adjbtn.sm{min-height:36px;font-size:13px;padding:0 10px}
+.adjok{color:#1f8f4e;font-weight:600;font-size:14px}
 .sendb{background:var(--red);color:#fff;border-color:var(--red);font-weight:700;font-size:17px;min-height:52px;margin-top:6px}
 .ghost{background:transparent}
 .aviso{background:#fff7e6;border:2px solid var(--warn);border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#1b1416}
@@ -148,6 +152,7 @@ main{max-width:560px;margin:0 auto;padding:20px max(5vw,16px) 40px}
       <label id="sWl" hidden>Horario que pides<input id="sW" type="text" maxlength="80" placeholder="Ej.: entrar a las 06:30 en vez de a las 05:00"></label>
       <label for="sM" id="sMl">Motivo (opcional)</label>
       <textarea id="sM" rows="3" maxlength="400" placeholder="Ej.: cita médica, asunto familiar…"></textarea>
+      <div class="adj"><label class="adjbtn" for="sF1">📎 Añadir justificante (opcional)</label><input id="sF1" type="file" accept="image/*,application/pdf" hidden><span id="sF1n" class="hint2"></span><button type="button" id="sF1x" class="ghost" hidden>Quitar</button></div>
       <p class="hint2" id="sInfo"></p>
       <button class="sendb" id="sGo">Enviar solicitud</button>
       <p class="err" id="sErr" role="alert"></p>
@@ -262,9 +267,9 @@ function sType(){const t=$('sT').value;$('sBl').hidden=t!=='vac';if(t!=='vac')$(
   $('sMl').textContent=t==='cambio'?'Motivo justificado (obligatorio)':'Motivo (opcional)';
   const left=Math.max(0,(ME.vt||0)-(ME.vd||[]).length);$('sInfo').textContent=t==='vac'?'Te quedan '+left+' días sin asignar este año.':'';$('sErr').textContent=''}
 async function loadMine(){const L=$('sHist');
-  try{const rows=await rpc('mis_solicitudes',{p_token:TOKEN});
+  try{const rows=await rpc('mis_solicitudes',{p_token:TOKEN});let adj=new Set();try{adj=new Set((await rpc('mis_justificantes',{p_token:TOKEN})).map(Number))}catch(_){}
     L.innerHTML=rows.length?rows.map(x=>{const fd2=x.hasta&&x.hasta!==x.desde?fd(x.desde)+' → '+fd(x.hasta):fd(x.desde);
-      return`<li class="st-${x.estado}"><b>${esc(TL[x.tipo])} · ${esc(fd2)}</b><span class="pill">${ST[x.estado]}</span>${x.respuesta?`<span style="flex-basis:100%">Respuesta: ${esc(x.respuesta)}</span>`:''}</li>`}).join(''):'<li><span>Aún no has enviado ninguna.</span></li>'}
+      return`<li class="st-${x.estado}"><b>${esc(TL[x.tipo])} · ${esc(fd2)}</b><span class="pill">${ST[x.estado]}</span>${x.respuesta?`<span style="flex-basis:100%">Respuesta: ${esc(x.respuesta)}</span>`:''}<span style="flex-basis:100%">${adj.has(Number(x.id))?'<span class="adjok">📎 Justificante enviado</span>':`<label class="adjbtn sm">📎 Añadir justificante<input type="file" accept="image/*,application/pdf" data-sid="${Number(x.id)}" hidden></label>`}</span></li>`}).join(''):'<li><span>Aún no has enviado ninguna.</span></li>'}
   catch(_){L.innerHTML='<li><span>No se pudieron cargar tus solicitudes. Revisa la conexión.</span></li>'}}
 async function renderSol(){
   const on=!!(ME.sb&&ME.sb.u);$('sF').hidden=!on;$('sOff').hidden=on;if(!on){$('sHist').innerHTML='';return}
@@ -272,14 +277,34 @@ async function renderSol(){
   await getToken();
   $('sHist').innerHTML='<li><span>Cargando…</span></li>';loadMine()}
 $('sT').onchange=sType;
+// ---- justificantes (foto o PDF)
+let ADJ=null;
+const MAXB=3*1024*1024;
+function readB64(blob){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(blob)})}
+async function prepFile(f){
+  if(f.type==='application/pdf'){if(f.size>MAXB)throw new Error('El PDF pasa de 3 MB.');return{nombre:f.name.slice(0,120),tipo:'application/pdf',datos:await readB64(f)}}
+  if(!/^image\//.test(f.type))throw new Error('Solo fotos o PDF.');
+  const bmp=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+  c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.8));if(blob.size>MAXB)throw new Error('La foto es demasiado grande.');
+  return{nombre:(f.name.replace(/\.[^.]+$/,'')||'foto').slice(0,110)+'.jpg',tipo:'image/jpeg',datos:await readB64(blob)}}
+function clearAdj(){ADJ=null;$('sF1').value='';$('sF1n').textContent='';$('sF1x').hidden=true}
+$('sF1').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;$('sF1n').textContent='Preparando…';
+  try{ADJ=await prepFile(f);$('sF1n').textContent='📎 '+ADJ.nombre;$('sF1x').hidden=false}catch(err){clearAdj();$('sErr').textContent=err.message||'No se pudo leer el archivo.'}};
+$('sF1x').onclick=clearAdj;
+$('sHist').addEventListener('change',async ev=>{const inp=ev.target.closest('input[data-sid]');if(!inp||!inp.files[0])return;const E=$('sErr');E.textContent='Subiendo justificante…';
+  try{const a=await prepFile(inp.files[0]);await rpc('adjuntar_justificante',{p_token:TOKEN,p_solicitud:+inp.dataset.sid,p_nombre:a.nombre,p_tipo:a.tipo,p_datos:a.datos});E.textContent='Justificante enviado.';loadMine()}
+  catch(err){E.textContent='No se pudo subir el justificante: '+(err.message||'')}});
 $('sF').onsubmit=async ev=>{ev.preventDefault();const E=$('sErr');E.textContent='';
   const t=$('sT').value,a=$('sA').value,b=$('sB').value,m=$('sM').value.trim(),w=$('sW').value.trim();
   if(!a){E.textContent='Elige la fecha.';return}
   if(t==='cambio'&&!m){E.textContent='Para un cambio de horario tienes que poner el motivo.';return}
   if(t==='vac'&&b&&b<a){E.textContent='La fecha “hasta” no puede ser anterior.';return}
   const g=$('sGo');g.disabled=true;E.textContent='Enviando…';
-  try{await rpc('crear_solicitud',{p_token:TOKEN,p_nombre:ME.n,p_tipo:t,p_desde:a,p_hasta:t==='vac'?(b||null):null,p_horario:t==='cambio'?w:'',p_motivo:m});
-    ev.target.reset();sType();E.textContent='Solicitud enviada. Tu encargado la verá en su panel.';loadMine()}
+  try{const id=await rpc('crear_solicitud',{p_token:TOKEN,p_nombre:ME.n,p_tipo:t,p_desde:a,p_hasta:t==='vac'?(b||null):null,p_horario:t==='cambio'?w:'',p_motivo:m});
+    let msg='Solicitud enviada. Tu encargado la verá en su panel.';
+    if(ADJ){E.textContent='Subiendo justificante…';try{await rpc('adjuntar_justificante',{p_token:TOKEN,p_solicitud:id,p_nombre:ADJ.nombre,p_tipo:ADJ.tipo,p_datos:ADJ.datos});msg='Solicitud y justificante enviados. Tu encargado los verá en su panel.'}catch(_){msg='Solicitud enviada, pero el justificante no se pudo subir. Puedes añadirlo abajo, en Mis solicitudes.'}}
+    ev.target.reset();clearAdj();sType();E.textContent=msg;loadMine()}
   catch(err){E.textContent='No se pudo enviar: '+err.message}finally{g.disabled=false}};
 
 $('prev').onclick=()=>{if(wi>0){wi--;render()}};
