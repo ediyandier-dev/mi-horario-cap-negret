@@ -144,7 +144,7 @@ main{max-width:560px;margin:0 auto;padding:20px max(5vw,16px) 40px}
     <form id="sF" class="sform" novalidate>
       <label for="sT">¿Qué necesitas?</label>
       <select id="sT"><option value="libre">Pedir un día libre</option><option value="cambio">Cambio de horario (motivo justificado)</option><option value="vac">Pedir vacaciones</option></select>
-      <div class="two"><label>Fecha<input id="sA" type="date" required></label><label id="sBl" hidden>Hasta<input id="sB" type="date"></label></div>
+      <div class="two"><label><span id="sAl">Fecha</span><input id="sA" type="date" required></label><label id="sBl" hidden>Hasta<input id="sB" type="date"></label></div>
       <label id="sWl" hidden>Horario que pides<input id="sW" type="text" maxlength="80" placeholder="Ej.: entrar a las 06:30 en vez de a las 05:00"></label>
       <label for="sM" id="sMl">Motivo (opcional)</label>
       <textarea id="sM" rows="3" maxlength="400" placeholder="Ej.: cita médica, asunto familiar…"></textarea>
@@ -258,7 +258,7 @@ async function getToken(){if(!TOKEN)TOKEN=hex(await crypto.subtle.digest('SHA-25
 async function rpc(fn,args){const sb=ME.sb;
   const r=await fetch(sb.u+'/rest/v1/rpc/'+fn,{method:'POST',headers:Object.assign({'Content-Type':'application/json',apikey:sb.k},/^eyJ/.test(sb.k)?{Authorization:'Bearer '+sb.k}:{}),body:JSON.stringify(args)});
   const t=await r.text();if(!r.ok){let m='Error';try{m=JSON.parse(t).message||m}catch(_){}throw new Error(m)}return t?JSON.parse(t):null}
-function sType(){const t=$('sT').value;$('sBl').hidden=t==='cambio';$('sWl').hidden=t!=='cambio';
+function sType(){const t=$('sT').value;$('sBl').hidden=t!=='vac';if(t!=='vac')$('sB').value='';$('sAl').textContent=t==='vac'?'Desde':'Fecha';$('sWl').hidden=t!=='cambio';
   $('sMl').textContent=t==='cambio'?'Motivo justificado (obligatorio)':'Motivo (opcional)';
   const left=Math.max(0,(ME.vt||0)-(ME.vd||[]).length);$('sInfo').textContent=t==='vac'?'Te quedan '+left+' días sin asignar este año.':'';$('sErr').textContent=''}
 async function loadMine(){const L=$('sHist');
@@ -276,9 +276,9 @@ $('sF').onsubmit=async ev=>{ev.preventDefault();const E=$('sErr');E.textContent=
   const t=$('sT').value,a=$('sA').value,b=$('sB').value,m=$('sM').value.trim(),w=$('sW').value.trim();
   if(!a){E.textContent='Elige la fecha.';return}
   if(t==='cambio'&&!m){E.textContent='Para un cambio de horario tienes que poner el motivo.';return}
-  if(b&&b<a){E.textContent='La fecha “hasta” no puede ser anterior.';return}
+  if(t==='vac'&&b&&b<a){E.textContent='La fecha “hasta” no puede ser anterior.';return}
   const g=$('sGo');g.disabled=true;E.textContent='Enviando…';
-  try{await rpc('crear_solicitud',{p_token:TOKEN,p_nombre:ME.n,p_tipo:t,p_desde:a,p_hasta:t==='cambio'?null:(b||null),p_horario:t==='cambio'?w:'',p_motivo:m});
+  try{await rpc('crear_solicitud',{p_token:TOKEN,p_nombre:ME.n,p_tipo:t,p_desde:a,p_hasta:t==='vac'?(b||null):null,p_horario:t==='cambio'?w:'',p_motivo:m});
     ev.target.reset();sType();E.textContent='Solicitud enviada. Tu encargado la verá en su panel.';loadMine()}
   catch(err){E.textContent='No se pudo enviar: '+err.message}finally{g.disabled=false}};
 
