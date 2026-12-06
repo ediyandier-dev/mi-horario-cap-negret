@@ -310,6 +310,7 @@ $('sF').onsubmit=async ev=>{ev.preventDefault();const E=$('sErr');E.textContent=
   if(t==='vac'&&b&&b<a){E.textContent='La fecha “hasta” no puede ser anterior.';return}
   const g=$('sGo');g.disabled=true;E.textContent='Enviando…';
   try{const id=await rpc('crear_solicitud',{p_token:TOKEN,p_nombre:ME.n,p_tipo:t,p_desde:a,p_hasta:t==='vac'?(b||null):null,p_horario:t==='cambio'?w:'',p_motivo:m});
+    try{const sb=ME.sb;fetch(sb.u.replace(/\/$/,'')+'/functions/v1/avisar',{method:'POST',keepalive:true,headers:Object.assign({'Content-Type':'application/json',apikey:sb.k},/^eyJ/.test(sb.k)?{Authorization:'Bearer '+sb.k}:{}),body:JSON.stringify({tipo:'nueva',token:TOKEN})}).catch(()=>{})}catch(_){}
     let msg='Solicitud enviada. Tu encargado la verá en su panel.';
     if(ADJ){E.textContent='Subiendo justificante…';try{await rpc('adjuntar_justificante',{p_token:TOKEN,p_solicitud:id,p_nombre:ADJ.nombre,p_tipo:ADJ.tipo,p_datos:ADJ.datos});msg='Solicitud y justificante enviados. Tu encargado los verá en su panel.'}catch(_){msg='Solicitud enviada, pero el justificante no se pudo subir. Puedes añadirlo abajo, en Mis solicitudes.'}}
     ev.target.reset();clearAdj();sType();E.textContent=msg;loadMine()}
